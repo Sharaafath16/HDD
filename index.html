@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HDD Master System</title>
+<meta name="claude:search" content="A calculator for horizontal directional drilling duct bundles. Enter pipe diameters and quantities to get the bundle diameter, reaming size, spoil and drilling fluid volume, with an automatically drawn cross-section.">
+<style>
+:root{color-scheme:light;--bg:#eef2f4;--card:#fff;--ink:#102a3a;--mute:#566b78;--line:#c5d2d9;--acc:#b85400;--pipe:#1d6f9c;--fill:#d9ecf6;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1c25;--card:#172a36;--ink:#e8f1f5;--mute:#9fb4c0;--line:#32495a;--acc:#ffa04d;--pipe:#6cc4f0;--fill:#1d4258}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1c25;--card:#172a36;--ink:#e8f1f5;--mute:#9fb4c0;--line:#32495a;--acc:#ffa04d;--pipe:#6cc4f0;--fill:#1d4258}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+h1{grid-column:1/-1;margin:0;font-size:1.5rem}h2{font-size:1.05rem;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;min-width:0}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:8px;min-width:0;width:100%}
+button{cursor:pointer}label{display:block;font-size:.85rem;color:var(--mute)}
+.row{display:grid;grid-template-columns:1fr 1fr 44px;gap:8px;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.chips button{width:auto;font-size:.85rem}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+svg{width:100%;height:auto;display:block}
+.big{font-size:2.4rem;font-weight:700;color:var(--acc);line-height:1.1}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td{padding:6px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-weight:600}
+nav{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}nav button{width:auto}nav button[aria-current]{background:var(--ink);color:var(--card)}.w{grid-column:1/-1}[hidden]{display:none!important}textarea{width:100%;height:220px;background:var(--card);color:var(--ink);border:1px solid var(--line)}.sc{overflow-x:auto}.sc input{min-width:64px}
+p{font-size:.85rem;color:var(--mute);margin:8px 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1>HDD master system</h1>
+<nav><button data-go="design">Design and 3D</button><button data-go="path">Bore path</button><button data-go="force">Pull and fluid</button><button data-go="log">Drill log</button><button data-go="cost">Cost and report</button><button data-go="settle">Soil settlement</button></nav>
+<section>
+<h2>Pipes</h2>
+<div class="chips" id="presets"></div>
+<div id="rows"></div>
+<button id="add">Add pipe size</button>
+<div class="two">
+<label>Clearance on bundle (%)<input id="clr" type="number" value="5" min="0" step="0.5"></label>
+<label>Bore length (m)<input id="len" type="number" value="100" min="0"></label>
+<label>Reamer rule<select id="rule"><option value="0">Site sheet (next even inch)</option><option value="1.2">1.2 × bundle</option><option value="1.5">1.5 × bundle</option></select></label>
+<label>Fluid factor (× hole volume)<input id="ff" type="number" value="3" min="1" step="0.5"></label>
+<label>Pipe stick length (m)<input id="stick" type="number" value="12" min="1"></label>
+<label>Extra pipe allowance (%)<input id="extra" type="number" value="5" min="0"></label>
+</div>
+</section>
+<section>
+<h2>Cross-section</h2>
+<svg id="pic" viewBox="0 0 400 400" role="img" aria-label="Bundle cross-section"></svg>
+<p>Blue: pipes. Solid ring: bundle. Dashed orange ring: reamed hole.</p>
+</section>
+<section style="grid-column:1/-1">
+<h2>3D pullback animation</h2>
+<canvas id="cv" style="width:100%;height:min(70vw,460px);touch-action:none;cursor:grab;display:block" aria-label="3D view of pipes being pulled through the bore"></canvas>
+<div class="two"><button id="zm" style="grid-column:1/-1">Reamer close-up</button><button id="play">Pause</button><button id="view">End view</button>
+<label>Pull progress<input id="prog" type="range" min="0" max="1" step="0.001" value="0.6"></label>
+<label>Speed<input id="spd" type="range" min="0.2" max="3" step="0.1" value="1"></label></div>
+<p id="pm"></p><p>Drag the picture to rotate. Length is shortened for viewing; the cross-section is to scale.</p>
+</section>
+<section>
+<h2>Reamer size</h2>
+<div class="big" id="ream"></div>
+<table id="out"></table>
+<p id="note"></p>
+</section>
+<section>
+<h2>Check before drilling</h2>
+<p>Site sheet rule matches your five handwritten sizes (10″ to 18″). Common HDD guidance is a hole about 1.5 × the bundle diameter, which is larger. Confirm the final reamer size with the soil report, rig capacity and your authority’s specification (for example DEWA).</p>
+<p>Fluid factor changes with soil: sand, clay and rock need different values. Confirm it with your mud engineer.</p>
+</section>
+<section class="w" data-t="path" hidden><h2>Bore path profile</h2><div class="two">
+<label>Horizontal distance (m)<input id="span" data-k type="number" value="100"></label><label>Depth below entry (m)<input id="dep" data-k type="number" value="3"></label><label>Entry angle (°)<input id="a1" data-k type="number" value="14"></label><label>Exit angle (°)<input id="a2" data-k type="number" value="12"></label><label>Bend radius (m)<input id="rad" data-k type="number" value="60"></label><label>Drill rod length (m)<input id="rod" data-k type="number" value="3"></label></div>
+<svg id="prof" viewBox="0 0 800 220"></svg><table id="po"></table><button id="use">Use this length in design and cost</button></section>
+<section class="w" data-t="force" hidden><h2>Pullback force and drilling fluid</h2><div class="two">
+<label>Pipe SDR<input id="sdr" data-k type="number" value="11"></label><label>Friction coefficient<input id="mu" data-k type="number" value="0.3"></label><label>Mud density (kg/m³)<input id="mw" data-k type="number" value="1150"></label><label>Allowable PE pull stress (MPa)<input id="allow" data-k type="number" value="8"></label><label>Rig pullback capacity (tonne)<input id="rig" data-k type="number" value="20"></label><label>Pump rate (L/min)<input id="pump" data-k type="number" value="300"></label></div>
+<table id="fo"></table><p>Simplified planning estimate for empty pipes (weight, friction, bends and fluid drag). It is not a full ASTM F1962 design; an engineer must confirm it.</p></section>
+<section class="w" data-t="log" hidden><h2>Rod by rod drill log</h2><div class="sc"><table><thead><tr><th>Rod</th><th>Actual depth (m)</th><th>Plan (m)</th><th>Difference</th><th>Note</th></tr></thead><tbody id="lg"></tbody></table></div>
+<div class="two"><button id="ar">Add rod</button><button id="dr">Remove last rod</button></div></section>
+<section class="w" data-t="cost" hidden><h2>Cost and report</h2><div class="two">
+<label>Project name<input id="job" data-k type="text" value="New crossing"></label><label>Mobilisation (AED)<input id="mob" data-k type="number" value="5000"></label><label>Drilling rate (AED per m)<input id="rate" data-k type="number" value="250"></label><label>Pipe price (AED per m, each)<input id="pipec" data-k type="number" value="40"></label><label>Fluid price (AED per m³)<input id="mudc" data-k type="number" value="120"></label><label>Margin (%)<input id="mar" data-k type="number" value="15"></label></div>
+<table id="co"></table><button id="rep">Make report and copy</button><textarea id="rt" readonly aria-label="Report"></textarea></section>
+<section class="w" data-t="settle" hidden><h2>Soil settlement (O’Reilly and New, granular soil)</h2><label style="font-size:1.1rem">Depth Zo (m)<input style="font-size:2rem" inputmode="decimal" id="zo" data-k type="number" step="any" value="5"></label><div class="two"><label style="grid-column:1/-1">Choose pipe set<select id="sset"><option value="0.3|1 x 4-way 110mm Dia HDPE">1 x 4-way 110mm Dia HDPE: 300 mm tunnel</option><option value="0.254|1 x 3-way 110mm Dia HDPE">1 x 3-way 110mm Dia HDPE: 254 mm tunnel</option><option value="0.356|1 x 3-way 160mm Dia HDPE">1 x 3-way 160mm Dia HDPE: 356 mm tunnel</option><option value="0.406|1 x 4-way 160mm Dia HDPE">1 x 4-way 160mm Dia HDPE: 406 mm tunnel</option><option value="0.457|1 x 4-way 160mm + 1 x 110mm Dia HDPE">1 x 4-way 160mm + 1 x 110mm Dia HDPE: 457 mm tunnel</option><option value="">Custom: type below</option></select></label><label>Pipes to be installed<input id="spipe" data-k type="text" step="any" value="1 x 4-way 110mm Dia HDPE"></label><label>Tunnel diameter D (m)<input id="sd" data-k type="number" step="any" value="0.3"></label></div>
+<div class="big" id="res" style="margin-top:12px"></div>
+<div id="st" style="white-space:pre-wrap;margin:12px 0"></div><button id="sc">Copy summary</button>
+<details style="margin-top:12px"><summary>Change other values</summary><div class="two"><label>Project<input id="sp" data-k type="text" step="any" value="AI0155: Al Maktoum International Airport, Proposed Armed Force Network Upgrade, Part 01"></label><label>Location<input id="sl" data-k type="text" step="any" value="HDD Location 01"></label><label>Volume loss VL (ratio)<input id="vl" data-k type="number" step="any" value="0.05"></label><label>Factor in i formula<input id="ka" data-k type="number" step="any" value="0.28"></label><label>Constant subtracted in i<input id="kb" data-k type="number" step="any" value="0.12"></label></div>
+<button id="sr">Use reamer size from design as D</button>
+<svg id="tr" viewBox="0 0 800 220" role="img" aria-label="Settlement trough"></svg>
+</details></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const P=[["3×110",[[110,3]],243.242],["4×110",[[110,4]],280.794],["3×160",[[160,3]],352.935],["4×160",[[160,4]],406.081],["4×160 + 1×110",[[160,4],[110,1]],440.538]];
+let rows=[{d:160,q:4},{d:110,q:1}];
+function drawRows(){
+  $('rows').innerHTML='';
+  rows.forEach((r,i)=>{
+    const e=document.createElement('div');e.className='row';
+    e.innerHTML=`<label>Diameter (mm)<input type="number" min="1" value="${r.d}"></label><label>Quantity<input type="number" min="0" max="12" step="1" value="${r.q}"></label><button aria-label="Remove" style="align-self:end">×</button>`;
+    const [a,b]=e.querySelectorAll('input');
+    a.oninput=()=>{r.d=+a.value;later()};b.oninput=()=>{r.q=Math.floor(+b.value);later()};
+    e.querySelector('button').onclick=()=>{rows.splice(i,1);drawRows();calc()};
+    $('rows').append(e);
+  });
+}
+function pack(rs){
+  if(rs.length===1)return{R:rs[0],c:[{x:0,y:0,r:rs[0]}]};
+  let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  const tol=Math.max(...rs)*5e-4;
+  function fit(R){
+    for(let t=0;t<14;t++){
+      const c=rs.map(r=>{const a=rnd()*6.283,k=rnd()*(R-r);return{x:k*Math.cos(a),y:k*Math.sin(a),r}});
+      for(let it=0;it<1200;it++){
+        let worst=0;
+        for(let i=0;i<c.length;i++)for(let j=i+1;j<c.length;j++){
+          const A=c[i],B=c[j],dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy)||1e-6,o=A.r+B.r-d;
+          if(o>0){worst=Math.max(worst,o);const s=o/2/d;A.x-=dx*s;A.y-=dy*s;B.x+=dx*s;B.y+=dy*s}
+        }
+        for(const A of c){const d=Math.hypot(A.x,A.y),o=d+A.r-R;if(o>0){worst=Math.max(worst,o);const k=Math.max(0,R-A.r)/(d||1);A.x*=k;A.y*=k}}
+        if(worst<tol)return c;
+      }
+    }
+    return null;
+  }
+  let lo=Math.max(...rs),hi=rs.reduce((a,b)=>a+b,0),best=null;
+  for(let n=0;n<18&&hi-lo>tol;n++){const m=(lo+hi)/2,c=fit(m);if(c){hi=m;best=c}else lo=m}
+  if(!best){let x=-hi;best=rs.map(r=>{const o={x:x+r,y:0,r};x+=2*r;return o})}
+  return{R:hi,c:best};
+}
+let scene=null;let timer;const later=()=>{clearTimeout(timer);timer=setTimeout(calc,300)};
+function calc(){
+  const list=rows.filter(r=>r.d>0&&r.q>0).flatMap(r=>Array(Math.min(r.q,12)).fill(r.d/2)).sort((a,b)=>b-a);
+  if(!list.length||list.length>12){$('pic').innerHTML='';$('out').innerHTML='';$('ream').textContent='–';scene=null;$('note').textContent='Enter 1 to 12 pipes in total.';return}
+  const {R,c}=pack(list),tight=2*R;
+  const key=a=>a.filter(x=>x[1]>0).map(x=>x.join('x')).sort().join();
+  const hit=P.find(p=>key(p[1])===key(rows.map(r=>[r.d,r.q])));
+  const D=hit?hit[2]:tight*(1+(+$('clr').value||0)/100);
+  const k=+$('rule').value;
+  const inch=k?Math.ceil(D*k/25.4-.02):2*Math.ceil(D/50.8-.001);
+  const H=inch*25.4,L=+$('len').value||0;
+  const hole=Math.PI/4*(H/1000)**2*L,pipes=list.reduce((s,r)=>s+Math.PI*(r/1000)**2,0)*L;
+  const run=L*(1+(+$('extra').value||0)/100),st=+$('stick').value||12;
+  $('ream').textContent=`${inch}″ (${H.toFixed(1)} mm)`;
+  const t=[["Total pipes",list.length],["Theoretical tight bundle",tight.toFixed(1)+" mm"],["Bundle diameter used",D.toFixed(3)+" mm"],["Hole ÷ bundle",(H/D).toFixed(2)],["Hole volume",hole.toFixed(2)+" m³"],["Space left for grout or fluid",(hole-pipes).toFixed(2)+" m³"],["Drilling fluid",Math.round(hole*(+$('ff').value||1)*1000).toLocaleString()+" L"]];
+  rows.filter(r=>r.d>0&&r.q>0).forEach(r=>t.push([`${r.d} mm pipe`,`${(run*r.q).toFixed(0)} m, ${Math.ceil(run/st)*r.q} sticks`]));
+  $('out').innerHTML=t.map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td></tr>`).join('');
+  $('note').textContent=hit?"Bundle diameter taken from your drawing. The clearance % is not applied to this set.":"Bundle diameter is calculated, plus your clearance %.";
+  const S=170/(Math.max(H,D)/2),f=v=>(v*S).toFixed(1);
+  const spread=D/tight;
+  scene={R:H/2,D,c:c.map(p=>({x:p.x*spread**.5,y:p.y*spread**.5,r:p.r}))};
+  let g=`<circle cx="200" cy="200" r="${f(H/2)}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-dasharray="7 5"/><circle cx="200" cy="200" r="${f(D/2)}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+  c.forEach(p=>{const x=200+p.x*S*spread**.5,y=200+p.y*S*spread**.5;
+    g+=`<circle cx="${x}" cy="${y}" r="${f(p.r)}" fill="var(--fill)" stroke="var(--pipe)" stroke-width="2"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="12" fill="var(--ink)">Ø${+(p.r*2).toFixed(1)}</text>`});
+  g+=`<text x="200" y="16" text-anchor="middle" font-size="14" fill="var(--ink)">Bundle Ø ${D.toFixed(1)} mm</text><text x="200" y="394" text-anchor="middle" font-size="14" fill="var(--acc)">Hole Ø ${H.toFixed(1)} mm</text>`;
+  $('pic').innerHTML=g;
+}
+P.forEach(p=>{const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>{rows=p[1].map(x=>({d:x[0],q:x[1]}));drawRows();calc()};$('presets').append(b)});
+$('add').onclick=()=>{rows.push({d:110,q:1});drawRows();calc()};
+['clr','len','rule','ff','stick','extra'].forEach(i=>$(i).oninput=later);
+drawRows();calc();
+const cv=$('cv'),x=cv.getContext('2d');
+let yaw=2.25,pitch=.4,play=!matchMedia('(prefers-reduced-motion:reduce)').matches,prog=.6,drag=null,last=0,spin=0;
+$('play').textContent=play?'Pause':'Play';
+$('play').onclick=()=>{play=!play;$('play').textContent=play?'Pause':'Play'};
+let zoom=false;$('zm').onclick=()=>{zoom=!zoom;$('zm').textContent=zoom?'Full bore view':'Reamer close-up'};
+let end=false;$('view').onclick=()=>{end=!end;yaw=end?Math.PI:2.25;pitch=end?0:.4;$('view').textContent=end?'Side view':'End view'};
+$('prog').oninput=e=>{prog=+e.target.value;play=false;$('play').textContent='Play'};
+cv.onpointerdown=e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};
+cv.onpointerup=cv.onpointercancel=()=>drag=null;
+cv.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.01;pitch=Math.max(-1.3,Math.min(1.3,pitch+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY]};
+function rot(X,Y,Z){const c=Math.cos(yaw),s=Math.sin(yaw),a=X*c+Z*s,b=-X*s+Z*c,C=Math.cos(pitch),S=Math.sin(pitch);return[a,Y*C-b*S,Y*S+b*C]}
+function frame(t){
+  requestAnimationFrame(frame);
+  const dt=Math.min(.05,(t-last)/1000);last=t;
+  const w=cv.clientWidth,h=cv.clientHeight,q=devicePixelRatio||1;
+  if(cv.width!==Math.round(w*q)){cv.width=Math.round(w*q)}
+  if(cv.height!==Math.round(h*q)){cv.height=Math.round(h*q)}
+  x.setTransform(q,0,0,q,0,0);x.clearRect(0,0,w,h);
+  if(!scene)return;
+  if(play){const v=+$('spd').value;prog=(prog+dt*v*.08)%1;spin+=dt*v*3;$('prog').value=prog}
+  const sc=zoom?Math.min(w/3.4,h/2.8):Math.min(w/8,h/4.2),L=3.2,head=-L+.4+prog*(2*L-1.9),cz=zoom?head+1.1:0;
+  const pr=v=>{const k=14/(14+v[2])*sc;return[w/2+v[0]*k,h/2+v[1]*k]};
+  const P3=(X,Y,Z)=>pr(rot(X,Y,Z-cz));
+  const path=a=>{x.beginPath();a.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.closePath()};
+  const ring=(r,z,cx=0,cy=0)=>Array.from({length:28},(_,i)=>{const a=i/28*6.2832;return P3(cx+r*Math.cos(a),cy+r*Math.sin(a),z)});
+  const css=getComputedStyle(document.documentElement),acc=css.getPropertyValue('--acc'),line=css.getPropertyValue('--mute');
+  x.lineWidth=1;x.strokeStyle=line;x.globalAlpha=.45;
+  for(let z=-L;z<=L+.01;z+=L/4){path(ring(1,z));x.stroke()}
+  for(let i=0;i<8;i++){const a=i*.7854;x.beginPath();x.moveTo(...P3(Math.cos(a),Math.sin(a),-L));x.lineTo(...P3(Math.cos(a),Math.sin(a),L));x.stroke()}
+  x.globalAlpha=1;
+  const faces=[],N=20,SEG=10,R=scene.R;
+  const add=(pts,col)=>{const v=pts.map(p=>rot(p[0],p[1],p[2]-cz));faces.push({z:v.reduce((s,p)=>s+p[2],0)/v.length,p:v.map(pr),col})};
+  const tube=(cx,cy,r,z0,z1,hue,sat)=>{
+    for(let j=0;j<SEG;j++){const a=z0+(z1-z0)*j/SEG,b=z0+(z1-z0)*(j+1)/SEG;
+      for(let i=0;i<N;i++){const u=i/N*6.2832,v=(i+1)/N*6.2832,m=(u+v)/2,n=rot(Math.cos(m),Math.sin(m),0);
+        if(n[2]>0)continue;
+        const lit=22+38*Math.max(0,-n[2]*.7-n[1]*.6);
+        add([[cx+r*Math.cos(u),cy+r*Math.sin(u),a],[cx+r*Math.cos(v),cy+r*Math.sin(v),a],[cx+r*Math.cos(v),cy+r*Math.sin(v),b],[cx+r*Math.cos(u),cy+r*Math.sin(u),b]],`hsl(${hue} ${sat}% ${lit}%)`)}}
+    for(const [z,d] of [[z0,-1],[z1,1]]){if(rot(0,0,d)[2]>=0)continue;
+      for(let i=0;i<N;i++){const u=i/N*6.2832,v=(i+1)/N*6.2832,pt=(a,k)=>[cx+r*k*Math.cos(a),cy+r*k*Math.sin(a),z];
+        add([pt(u,1),pt(v,1),pt(v,.82),pt(u,.82)],`hsl(${hue} ${sat}% 68%)`);
+        add([pt(u,.82),pt(v,.82),[cx,cy,z]],`hsl(${hue} ${sat}% 14%)`)}}
+  };
+  const hues=[...new Set(scene.c.map(p=>p.r))];
+  scene.c.forEach(p=>tube(p.x/R,p.y/R,p.r/R,-L,head,[202,28,135,280][hues.indexOf(p.r)%4],65));
+  const lathe=(z0,r0,z1,r1,hue,sat,base,turn=0)=>{for(let i=0;i<N;i++){const u=turn+i/N*6.2832,v=turn+(i+1)/N*6.2832,m=(u+v)/2,sl=(r0-r1)/(z1-z0),k=Math.hypot(1,sl),n=rot(Math.cos(m)/k,Math.sin(m)/k,sl/k);
+    if(n[2]>0)continue;
+    const lit=base+36*Math.max(0,-n[2]*.7-n[1]*.6)+(i%5?0:6),pt=(a,r,z)=>[r*Math.cos(a),r*Math.sin(a),z];
+    add([pt(u,r0,z0),pt(v,r0,z0),pt(v,r1,z1),pt(u,r1,z1)],`hsl(${hue} ${sat}% ${lit}%)`)}};
+  const h0=head;
+  lathe(h0,.34,h0+.2,.14,0,0,28);
+  lathe(h0+.2,.11,h0+.34,.11,0,0,22);lathe(h0+.34,.19,h0+.52,.19,45,70,28);
+  lathe(h0+.52,.11,h0+.66,.11,0,0,22);
+  lathe(h0+.66,.34,h0+.92,.76,28,85,22,spin);
+  lathe(h0+.92,.76,h0+1.42,.76,28,85,24,spin);
+  lathe(h0+1.42,.76,h0+1.82,.2,28,85,22,spin);
+  lathe(h0+1.82,.17,h0+2,.17,0,0,30,spin);lathe(h0+2,.09,L+.8,.09,210,8,34,spin);
+  for(let b=0;b<6;b++)for(let j=0;j<6;j++){
+    const t=j/5,z=h0+.82+t*.75,a=spin+b*1.0472+t*.9,rb=t>.8?.62:.73,tip=t>.8?.82:t<.1?.86:1;
+    const q=(da,dz)=>[rb*Math.cos(a+da),rb*Math.sin(a+da),z+dz],T=[tip*Math.cos(a+.08),tip*Math.sin(a+.08),z+.03],B=[q(-.14,-.07),q(.14,-.07),q(.14,.07),q(-.14,.07)];
+    B.forEach((v,i)=>add([v,B[(i+1)%4],T],`hsl(45 12% ${[72,48,34,58][i]}%)`));
+  }
+  faces.sort((a,b)=>b.z-a.z).forEach(f=>{path(f.p);x.fillStyle=x.strokeStyle=f.col;x.lineWidth=.7;x.fill();x.stroke()});
+  x.fillStyle='#9a7448';
+  for(let i=0;i<70;i++){const f=(spin*.35+i*.137)%1,a=i*2.4+spin*.6,r=.8+.2*((i*.61)%1),z=h0+1.6-f*1.5;
+    x.globalAlpha=.85*(1-f);x.beginPath();x.arc(...P3(r*Math.cos(a),r*Math.sin(a),z),1.5+(i%3),0,6.3);x.fill()}
+  x.globalAlpha=1;
+  const len=+$('len').value||0,msg=`Pulled ${(len*prog).toFixed(1)} m of ${len} m`;
+  if($('pm').textContent!==msg)$('pm').textContent=msg;
+}
+let logs=[],plan=null;
+const num=i=>+$(i).value||0,rowsHtml=a=>a.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+const KEY='hddm';const ids=()=>[...document.querySelectorAll('[data-k]')];
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d){ids().forEach(e=>{if(e.id in d.v)e.value=d.v[e.id]});logs=d.l||[]}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({v:Object.fromEntries(ids().map(e=>[e.id,e.value])),l:logs}))}catch(e){}}
+function path(){
+  const d=num('dep'),R=num('rad'),span=num('span'),rod=num('rod')||3;
+  const side=deg=>{const a=deg*Math.PI/180,t=(d-R*(1-Math.cos(a)))/Math.sin(a);return{a,t,h:t*Math.cos(a)+R*Math.sin(a)}};
+  const A=side(num('a1')),B=side(num('a2')),flat=span-A.h-B.h;
+  if(!(d>0&&R>0&&A.a>0&&B.a>0&&A.t>=0&&B.t>=0&&flat>=0)){plan=null;$('prof').innerHTML='';$('po').innerHTML=rowsHtml([['Path does not fit','Increase depth or distance, or reduce angle or radius']]);return}
+  const pts=[[0,0]];
+  const half=(S,N)=>{const a=[[0,0],[S.t*Math.cos(S.a),S.t*Math.sin(S.a)]];for(let i=1;i<=N;i++){const q=S.a*(1-i/N);a.push([S.h-R*Math.sin(q),d-R*(1-Math.cos(q))])}return a};
+  const all=[...half(A,20),...half(B,20).reverse().map(p=>[span-p[0],p[1]])];
+  const len=A.t+R*A.a+flat+R*B.a+B.t;
+  plan={len,A,B,rod,at:md=>{let run=0;for(let i=1;i<all.length;i++){const a=all[i-1],b=all[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(run+l>=md)return a[1]+(b[1]-a[1])*(l?(md-run)/l:0);run+=l}return 0}};
+  const X=v=>20+v/span*760,Y=v=>40+v/d*140;
+  $('prof').innerHTML=`<line x1="0" x2="800" y1="40" y2="40" stroke="var(--mute)" stroke-width="2"/><polyline points="${all.map(p=>X(p[0])+','+Y(p[1])).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="5"/><g fill="var(--ink)" font-size="16"><text x="20" y="28">Entry ${num('a1')}°</text><text x="780" y="28" text-anchor="end">Exit ${num('a2')}°</text><text x="400" y="210" text-anchor="middle">Depth ${d} m (not to scale)</text></g>`;
+  $('po').innerHTML=rowsHtml([['Bore length',len.toFixed(1)+' m'],['Drill rods',Math.ceil(len/rod)],['Flat section',flat.toFixed(1)+' m']]);
+}
+let fres=[],cres=[];
+function force(){
+  if(!scene){fres=cres=[];$('fo').innerHTML=$('co').innerHTML='';return}
+  const L=num('len'),sdr=Math.max(num('sdr'),3),g=9.81;
+  let mass=0,buoy=0,area=0,od=0;
+  scene.c.forEach(p=>{const D=p.r*2/1000,m=Math.PI/4*(D*D-(D*(1-2/sdr))**2)*955;mass+=m;buoy+=Math.PI/4*D*D*num('mw')-m;area+=m/955;od+=Math.PI*D});
+  const bends=plan?plan.A.a+plan.B.a:0;
+  const F=(num('mu')*Math.abs(buoy)*g*L+350*od*L)*Math.exp(num('mu')*bends),ton=F/g/1000,safe=area*num('allow')*1e6/g/1000;
+  const hole=Math.PI*(scene.R/1000)**2,speed=num('pump')/(hole*1000*(num('ff')||1));
+  const ok=ton<=safe&&ton<=num('rig')*.8;
+  fres=[['Estimated pull force',ton.toFixed(2)+' tonne'],['Safe pipe tension (all pipes)',safe.toFixed(1)+' tonne'],['80% of rig capacity',(num('rig')*.8).toFixed(1)+' tonne'],['Result',ok?'Within limits':'Over limit: review design'],['Maximum pull speed for this pump',speed.toFixed(2)+' m/min'],['Minimum pullback time',speed?(L/speed/60).toFixed(1)+' hours':'-']];
+  $('fo').innerHTML=rowsHtml(fres);
+  const run=L*(1+num('extra')/100),a=num('mob'),b=L*num('rate'),c=run*scene.c.length*num('pipec'),m=hole*L*num('ff')*num('mudc'),sub=a+b+c+m,tot=sub*(1+num('mar')/100),f=v=>'AED '+Math.round(v).toLocaleString();
+  cres=[['Mobilisation',f(a)],['Drilling',f(b)],['Pipes',f(c)],['Drilling fluid',f(m)],['Margin',f(tot-sub)],['Total',f(tot)]];
+  $('co').innerHTML=rowsHtml(cres);
+}
+function drawLog(){
+  $('lg').innerHTML='';
+  logs.forEach((r,i)=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${i+1}</td><td><input type="number" step="0.01"></td><td></td><td></td><td><input></td>`;
+    const [a,n]=tr.querySelectorAll('input'),c=tr.children;a.value=r.d;n.value=r.n;
+    const upd=()=>{const P=plan?plan.at(Math.min((i+1)*plan.rod,plan.len)):null;c[2].textContent=P===null?'-':P.toFixed(2);const df=P===null||r.d===''?null:r.d-P;c[3].textContent=df===null?'-':(df>0?'+':'')+df.toFixed(2)};
+    a.oninput=()=>{r.d=a.value;upd();save()};n.oninput=()=>{r.n=n.value;save()};upd();$('lg').append(tr)});
+}
+function settle(){
+  const vl=num('vl'),D=num('sd'),z=num('zo'),a=num('ka'),b=num('kb'),i=a*z-b;
+  if(!(vl>0&&D>0&&i>0)){$('tr').innerHTML='';$('res').textContent='';$('st').textContent='Enter a depth greater than '+(b/a||0).toFixed(2)+' m.';return}
+  const S=.313*vl*D*D/i,mm=S*1000;
+  $('res').textContent=`i = ${i.toFixed(2)} m, Smax = ${mm.toFixed(2)} mm`;
+  $('st').textContent=['Soil Settlement Calculations for HDD Works',$('sp').value,$('sl').value,'',"O'Reilly and New formula, granular soil",'Smax = 0.313 VL D² / i',`VL = ${vl.toFixed(3)}`,`D = ${D.toFixed(3)} m`,`i = ${a} Zo - ${b}, Zo = ${z} m`,`i = ${a} x ${z} - ${b} = ${+i.toFixed(3)} m`,'',`Assuming ${$('spipe').value} pipe to be installed`,`Smax = (0.313 x ${vl.toFixed(3)} x ${D.toFixed(3)}²) / ${+i.toFixed(3)}`,`Smax = ${S.toFixed(7)} m = ${mm.toFixed(4)} mm`,'',`For ${$('spipe').value} in a ${Math.round(D*1000)} mm hole at ${z} m depth, the maximum expected settlement is ${mm.toFixed(2)} mm.`].join('\n');
+  const pts=Array.from({length:81},(_,k)=>{const q=(k-40)/10;return(400+q*95)+','+(50+130*Math.exp(-q*q/2))}).join(' ');
+  $('tr').innerHTML=`<line x1="0" x2="800" y1="50" y2="50" stroke="var(--mute)" stroke-dasharray="6 4"/><polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="4"/><g fill="var(--ink)" font-size="18" text-anchor="middle"><text x="400" y="30">Ground level (settlement not to scale)</text><text x="400" y="208">Smax = ${mm.toFixed(2)} mm at centreline, i = ${+i.toFixed(2)} m</text></g>`;
+}
+$('sr').onclick=()=>{if(scene){$('sd').value=(scene.R*2/1000).toFixed(3);$('spipe').value=rows.map(r=>r.q+' x '+r.d+'mm').join(' + ')+' Dia HDPE';sync();settle();save()}};
+$('sset').onchange=()=>{const v=$('sset').value;if(v){const [d,n]=v.split('|');$('sd').value=(+d).toFixed(3);$('spipe').value=n}settle();save()};
+const sync=()=>{const m=[...$('sset').options].find(o=>o.value&&+o.value.split('|')[0]===num('sd')&&o.value.split('|')[1]===$('spipe').value);$('sset').value=m?m.value:''};
+$('sd').oninput=$('spipe').oninput=()=>{sync();settle();save()};sync();
+$('zo').oninput=()=>{settle();save()};
+$('sc').onclick=()=>{try{navigator.clipboard.writeText($('st').textContent).catch(()=>{})}catch(e){}};
+function all(){settle();path();force();drawLog()}
+$('ar').onclick=()=>{logs.push({d:'',n:''});drawLog();save()};$('dr').onclick=()=>{logs.pop();drawLog();save()};
+$('use').onclick=()=>{if(plan){$('len').value=plan.len.toFixed(1);all();save()}};
+$('rep').onclick=()=>{path();force();const t=[`Project: ${$('job').value}`,`Date: ${new Date().toLocaleDateString('en-GB')}`,`Pipes: ${rows.map(r=>r.q+' x '+r.d+' mm').join(', ')}`,`Reamer: ${$('ream').textContent}`,`Bore length: ${num('len')} m`,...[...fres,...cres].map(r=>r.join(': ')),'Drill log:',...logs.map((r,i)=>`Rod ${i+1}: ${r.d} m ${r.n}`)].join('\n');$('rt').value=t;$('rt').select();try{navigator.clipboard.writeText(t).catch(()=>{})}catch(e){}};
+function go(t){document.querySelectorAll('main>section').forEach(e=>e.hidden=(e.dataset.t||'design')!==t);document.querySelectorAll('[data-go]').forEach(b=>b.toggleAttribute('aria-current',b.dataset.go===t));all()}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+document.addEventListener('input',e=>{if(e.target.closest('#lg'))return;setTimeout(()=>{path();force();settle();save()},400)});
+go('design');
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
